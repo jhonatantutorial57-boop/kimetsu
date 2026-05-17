@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Demon Slayer 3D: Ultimate Breath Edition</title>
+    <style>
+        * { box-sizing: border-box; user-select: none; -webkit-user-select: none; margin: 0; padding: 0; }
+        body, html { width: 100%; height: 100%; overflow: hidden; background: #030406; font-family: 'Segoe UI', Arial, sans-serif; color: white; }
+        
+        #selection-screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle, #10121a, #030406); z-index: 100;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+        }
+        #selection-screen h1 { font-size: 36px; color: #ffd700; text-shadow: 0 0 20px rgba(255,215,0,0.6); margin-bottom: 5px; letter-spacing: 2px; }
+        #selection-screen p { color: #aaa; margin-bottom: 30px; font-size: 15px; }
+        .grid-breath { display: grid; grid-template-columns: repeat(2, 170px); gap: 20px; }
+        .breath-btn {
+            padding: 18px; border-radius: 12px; border: 2px solid #444;
+            background: #0b0d13; color: white; font-weight: bold; cursor: pointer; transition: 0.2s;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.4);
+        }
+        .breath-btn:hover { transform: scale(1.05); background: #171b29; box-shadow: 0 0 15px currentColor; }
+
+        #hud {
+            position: absolute; top: 0; left: 0; width: 100%; padding: 20px;
+            display: flex; justify-content: space-between; pointer-events: none; z-index: 10; font-weight: bold;
+        }
+        .hud-panel { background: rgba(3,4,6,0.9); padding: 15px 25px; border-radius: 10px; border: 1px solid #333; font-size: 15px; box-shadow: 0 8px 25px rgba(0,0,0,0.7); }
+        #combo-display { color: #ffd700; text-shadow: 0 0 8px #ffd700; font-size: 14px; margin-top: 5px; }
+        #phase-display { color: #ff3333; font-size: 18px; text-shadow: 0 0 8px #ff0000; margin-top: 3px; font-weight: 900; }
+
+        #crosshair {
+            position: absolute; top: 50%; left: 50%; width: 6px; height: 6px;
+            background: #fff; border-radius: 50%; transform: translate(-50%, -50%);
+            pointer-events: none; z-index: 5; box-shadow: 0 0 8px #fff;
+        }
+
+        #health-container {
+            position: absolute; bottom: 25px; right: 25px; width: 300px;
+            background: rgba(0,0,0,0.85); border: 2px solid #444; border-radius: 6px; padding: 4px; z-index: 10;
+        }
+        #health-bar { width: 100%; height: 18px; background: #d32f2f; transition: width 0.15s ease-out; border-radius: 3px; }
+        #health-text { position: absolute; width: 100%; text-align: center; top: 5px; left: 0; font-size: 13px; font-weight: bold; text-shadow: 1px 1px 3px #000; }
+
+        #instructions {
+            position: absolute; bottom: 25px; left: 25px;
+            background: rgba(0,0,0,0.85); padding: 12px 18px; border-radius: 8px; border: 1px solid #333;
+            font-size: 12px; color: #ccc; max-width: 400px; line-height: 1.5; pointer-events: none;
+        }
+
+        #rage-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle, transparent 15%, rgba(180, 0, 0, 0.6) 100%);
+            z-index: 8; pointer-events: none; display: none;
+            animation: pulseFuria 0.8s infinite alternate ease-in-out;
+        }
+        @keyframes pulseFuria { from { opacity: 0.5; filter: saturate(1.2); } to { opacity: 1.0; filter: saturate(2); } }
+
+        #death-screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(10, 0, 0, 0.95); z-index: 200; display: none;
+            flex-direction: column; align-items: center; justify-content: center;
+        }
+        #death-screen h1 { color: #ff3333; font-size: 55px; text-shadow: 0 0 25px #ff0000; margin-bottom: 20px; font-weight: 900; }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+    <div id="selection-screen">
+        <h1>DEMON SLAYER 3D</h1>
+        <p>Estilo de Respiração Orgânico e Realista</p>
+        <div class="grid-breath" id="breath-grid"></div>
+    </div>
+
+    <div id="rage-overlay"></div>
+
+    <div id="death-screen">
+        <h1>VOCÊ FOI DERROTADO</h1>
+        <p style="color: #bbb; margin-bottom: 25px;">Sua jornada como Caçador terminou aqui...</p>
+        <button class="breath-btn" style="border-color: #ff3333; color: #ff3333;" onclick="reiniciarJogoTotal()">Renascer e Tentar Novamente</button>
+    </div>
+
+    <div id="crosshair"></div>
+
+    <div id="hud">
+        <div class="hud-panel">
+            <div>Onis Eliminados: <span id="score" style="color: #ff3a3a; font-size: 18px;">0</span></div>
+            <div id="phase-display">Fase 1: Elimine 8 Onis</div>
+            <div id="combo-display">Use as teclas de [1] a [9] para liberar as Formas Reais</div>
+        </div>
+        <div class="hud-panel" id="breath-display">Respiração: Carregando...</div>
+    </div>
+
+    <div id="instructions">
+        <strong>CONTROLES ANATOMIA REALISTA:</strong><br>
+        • Clique Esquerdo: Ataque de Lâmina Acelerado<br>
+        • Botão Direito (Segurar): Escudo Rotacional Horizontal Defensivo<br>
+        • Teclas [1] a [9]: Ativam Habilidades Fluidas com Deslocamento Crítico<br>
+        • Tecla [Shift]: Evasão por Salto Traseiro<br>
+        • Tecla [CTRL]: Avanço de Combate Tático (Dash)<br>
+        • Movimentação Livre: W, A, S, D + Mouse
+    </div>
+
+    <div id="health-container">
+        <div id="health-bar"></div>
+        <div id="health-text">HP: 100 / 100</div>
+    </div>
+
+<script>
+const FORMAS_NOMES = {
+    fogo: [
+        "1ª Formas: Shiranui", "2ª Formas: Noborigaten", "3ª Formas: Kajiura",
+        "4ª Formas: Sennen Kyōka", "5ª Formas: Enen Henge", "6ª Formas: Fuen Sonshitsu",
+        "7ª Formas: Kasha", "8ª Formas: Rekka", "9ª Formas: Rengoku"
+    ],
+    agua: [
+        "1ª Formas: Minamo Giri", "2ª Formas: Mizuguruma", "3ª Formas: Ryūryū Mai",
+        "4ª Formas: Uchishio", "5ª Formas: Kanten no Tsuyu", "6ª Formas: Nejire Uzumaki",
+        "7ª Formas: Shizuku Hamon Tsuki", "8ª Formas: Takitsubo", "9ª Formas: Suiryū Shibuki"
+    ],
+    raio: [
+        "1ª Formas: Hekireki Itsen", "2ª Formas: Inadama", "3ª Formas: Bummei Raidō",
+        "4ª Formas: Enrai", "5ª Formas: Retsujitsu Shōten", "6ª Formas: Dengō Kakei",
+        "7ª Formas: Honoikazuchi no Kami", "8ª Formas: Tempestade Violenta", "9ª Formas: Velocidade Divina"
+    ],
+    lua: [
+        "1ª Formas: Yatadamari", "2ª Formas: Aka no Tsuki", "3ª Formas: Lo no Kage",
+        "4ª Formas: Shin no Tsuki", "5ª Formas: Kaen no Tsuki", "6ª Formas: Tokoyo no Tsuki",
+        "7ª Formas: Gekko no Mai", "8ª Formas: Shingetsu", "9ª Formas: Mugen no Tsuki"
+    ]
+};
+
+const RESPIRACOES = {
+    fogo: { nome: "Fogo", cor: 0xff4500, corSec: 0xffd700, aura: 0xff6600 },
+    agua: { nome: "Água", cor: 0x0077ff, corSec: 0x00ffff, aura: 0x00aaff },
+    raio: { nome: "Raio", cor: 0xffd700, corSec: 0xffffff, aura: 0xffff55 },
+    lua:  { nome: "Lua",  cor: 0x7b1fa2, corSec: 0xe040fb, aura: 0x9c27b0 }
+};
+
+let cena, camera, renderizador, estiloEscolhido, classeChave;
+let movimento = { w: false, a: false, s: false, d: false, control: false, space: false };
+let olhar = { x: 0, y: 0 };
+let katanaGrup, bladeMesh, luzKatana;
+let onis = [], particulas = [], projeteis = [], bancoTexturas = {};
+let score = 0, playerHP = 100, maxHP = 100;
+let emAtaque = false, emDefesa = false, tempoAnimacao = 0, tipoAtaqueAtual = 0, pulando = false, velocidadPulo = 0;
+let faseAtual = 1; 
+let indiceAnimacaoBase = 0; 
+let impulsoAtaque = new THREE.Vector3();
+let emFuria = false; let ultimoRegen = Date.now();
+
+const katanaPosPadrao = { x: 0.24, y: -0.32, z: -0.5 };
+const katanaRotPadrao = { x: -Math.PI / 2.3, y: 0.3, z: -0.15 };
+
+const boxGrid = document.getElementById("breath-grid");
+Object.keys(RESPIRACOES).forEach(key => {
+    const btn = document.createElement("button");
+    btn.className = "breath-btn";
+    btn.innerText = RESPIRACOES[key].nome;
+    btn.style.color = "#" + RESPIRACOES[key].cor.toString(16);
+    btn.style.borderColor = "#" + RESPIRACOES[key].cor.toString(16);
+    btn.onclick = () => prepararMundoMistico(key);
+    boxGrid.appendChild(btn);
+});
+
+function criarTexturaTerrenoSuave() {
+    const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#111215'; ctx.fillRect(0,0,256,256);
+    // Adiciona caminhos suaves orgânicos estilo pedregulho borrado
+    ctx.fillStyle = '#191b22';
+    for (let i = 0; i < 400; i++) {
+        ctx.beginPath();
+        ctx.arc(Math.random()*256, Math.random()*256, Math.random()*8+4, 0, Math.PI*2);
+        ctx.fill();
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(100, 100);
+    return tex;
+}
+
+function gerarPeleOrganicaOni(tipo) {
+    const canvas = document.createElement('canvas'); canvas.width = 128; canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    
+    if (tipo === 'daki') {
+        ctx.fillStyle = '#f6eef7'; ctx.fillRect(0,0,128,128);
+        ctx.fillStyle = '#d81b60'; // Tatuagens curvas faciais
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(20,90); ctx.quadraticCurveTo(40,110,70,95); ctx.stroke();
+        // Olhos redondos expressivos
+        ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(35,45,12,0,Math.PI*2); ctx.fill(); ctx.beginPath(); ctx.arc(93,45,12,0,Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#ff2a75'; ctx.beginPath(); ctx.arc(35,45,6,0,Math.PI*2); ctx.fill(); ctx.beginPath(); ctx.arc(93,45,6,0,Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#880e4f'; ctx.beginPath(); ctx.arc(64,80,15,0,Math.PI); ctx.fill(); // Boca arqueada
+    } else if (tipo === 'gyutaro') {
+        ctx.fillStyle = '#cfd8dc'; ctx.fillRect(0,0,128,128);
+        ctx.fillStyle = '#1b5e20'; // Marcas circulares orgânicas de veneno
+        for(let i=0; i<18; i++) { ctx.beginPath(); ctx.arc(Math.random()*128, Math.random()*128, Math.random()*6+3, 0, Math.PI*2); ctx.fill(); }
+        // Olhos profundos orgânicos
+        ctx.fillStyle = '#050a05'; ctx.beginPath(); ctx.arc(32,50,14,0,Math.PI*2); ctx.fill(); ctx.beginPath(); ctx.arc(96,50,14,0,Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#76ff03'; ctx.beginPath(); ctx.arc(32,50,5,0,Math.PI*2); ctx.fill(); ctx.beginPath(); ctx.arc(96,50,5,0,Math.PI*2); ctx.fill();
+        // Boca assustadora com dentes curvos
+        ctx.fillStyle = '#110505'; ctx.beginPath(); ctx.ellipse(64,88,35,12,0,0,Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#ffeb3b'; for(let j=35; j<=95; j+=10) { ctx.beginPath(); ctx.arc(j, 88, 3, 0, Math.PI*2); ctx.fill(); }
+    } else {
+        // Oni Padrão com detalhes de pele azulada/roxa arredondada
+        ctx.fillStyle = '#263238'; ctx.fillRect(0,0,128,128);
+        ctx.fillStyle = '#455a64'; for(let i=0;i<10;i++) { ctx.beginPath(); ctx.arc(Math.random()*128, Math.random()*128, 12, 0, Math.PI*2); ctx.fill(); }
+        ctx.fillStyle = '#ff1744'; ctx.beginPath(); ctx.arc(35,45,8,0,Math.PI*2); ctx.fill(); ctx.beginPath(); ctx.arc(93,45,8,0,Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(64,85,18,0,Math.PI); ctx.fill();
+    }
+    return new THREE.CanvasTexture(canvas);
+}
+
+function prepararMundoMistico(idClasse) {
+    classeChave = idClasse;
+    estiloEscolhido = RESPIRACOES[idClasse];
+    document.getElementById("selection-screen").style.display = "none";
+    document.getElementById("breath-display").innerText = "Respiração: " + estiloEscolhido.nome;
+    document.getElementById("breath-display").style.color = "#" + estiloEscolhido.cor.toString(16);
+    
+    bancoTexturas.chao = criarTexturaTerrenoSuave();
+    bancoTexturas.oniNormal = gerarPeleOrganicaOni('normal');
+    bancoTexturas.dakiTex = gerarPeleOrganicaOni('daki');
+    bancoTexturas.gyutaroTex = gerarPeleOrganicaOni('gyutaro');
+
+    initEngine();
+    gerarGeografiaMistica();
+    construirArmamentoNichirinArredondado();
+
+    for(let i=0; i<8; i++) invocarInimigo('normal');
+
+    window.addEventListener('keydown', gerenciarInputTeclado);
+    window.addEventListener('keyup', gerenciarKeyUp);
+    window.addEventListener('mousemove', rotacionarOlharMouse);
+    window.addEventListener('contextmenu', e => e.preventDefault());
+    
+    window.addEventListener('mousedown', e => {
+        if (e.button === 0 && !emDefesa && playerHP > 0) executarComboAtaqueNormal();
+        if (e.button === 2 && playerHP > 0) emDefesa = true;
+    });
+    window.addEventListener('mouseup', e => { if (e.button === 2) emDefesa = false; });
+
+    tick();
+}
+
+function initEngine() {
+    cena = new THREE.Scene();
+    cena.background = new THREE.Color(0x020305);
+    cena.fog = new THREE.FogExp2(0x020305, 0.02);
+
+    camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 400);
+    camera.position.set(0, 2, 0);
+
+    renderizador = new THREE.WebGLRenderer({ antialias: true });
+    renderizador.setSize(window.innerWidth, window.innerHeight);
+    renderizador.shadowMap.enabled = true;
+    renderizador.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderizador.domElement);
+
+    const luzAmbiente = new THREE.AmbientLight(0xffffff, 0.65);
+    cena.add(luzAmbiente);
+
+    const luzDirecional = new THREE.DirectionalLight(0xffffff, 0.9);
+    luzDirecional.position.set(30, 60, -10);
+    luzDirecional.castShadow = true;
+    cena.add(luzDirecional);
+}
+
+function gerarGeografiaMistica() {
+    const chaoMat = new THREE.MeshStandardMaterial({ map: bancoTexturas.chao, roughness: 0.7, metalness: 0.1 });
+    const chaoMesh = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), chaoMat);
+    chaoMesh.rotation.x = -Math.PI / 2;
+    chaoMesh.receiveShadow = true;
+    cena.add(chaoMesh);
+
+    // Estruturas de pilares redondos realistas no mapa, ao invés de blocos cúbicos
+    for (let i = 0; i < 35; i++) {
+        const pilarGeo = new THREE.CylinderGeometry(3, 4.5, 25, 24);
+        const pilarMat = new THREE.MeshStandardMaterial({ color: 0x1c1e24, roughness: 0.8 });
+        const pilar = new THREE.Mesh(pilarGeo, pilarMat);
+        pilar.position.y = 12.5;
+        pilar.castShadow = true; pilar.receiveShadow = true;
+        let ang = Math.random() * Math.PI * 2; let dst = 50 + Math.random() * 90;
+        pilar.position.set(Math.cos(ang)*dst, 12.5, Math.sin(ang)*dst);
+        cena.add(pilar);
+    }
+}
+
+// Lâmina curvada e anatômica e empunhadura perfeitamente cilíndrica/ovalada
+function construirArmamentoNichirinArredondado() {
+    katanaGrup = new THREE.Group();
+
+    const canvasLado = document.createElement('canvas'); canvasLado.width = 512; canvasLado.height = 64;
+    const ctxL = canvasLado.getContext('2d');
+    let g = ctxL.createLinearGradient(0,0,512,0);
+    g.addColorStop(0, '#111'); g.addColorStop(0.4, '#444'); g.addColorStop(1, '#eee');
+    ctxL.fillStyle = g; ctxL.fillRect(0,0,512,64);
+    ctxL.fillStyle = "#ffffff"; ctxL.font = "bold 24px Serif";
+    ctxL.shadowColor = "#" + estiloEscolhido.cor.toString(16); ctxL.shadowBlur = 8;
+    ctxL.fillText("惡鬼滅殺", 120, 40);
+
+    const texLamina = new THREE.CanvasTexture(canvasLado);
+
+    // Geometria cilíndrica achatada e afinada nas pontas para dar o aspecto fluido e real de uma Katana
+    const laminaGeo = new THREE.CylinderGeometry(0.01, 0.03, 1.4, 16, 1);
+    laminaGeo.scale(0.3, 1, 1.8); // Torna a seção transversal ovalizada e cortante
+    const laminaMat = new THREE.MeshStandardMaterial({ map: texLamina, metalness: 0.95, roughness: 0.15 });
+    
+    bladeMesh = new THREE.Mesh(laminaGeo, laminaMat);
+    bladeMesh.position.y = 0.7;
+    bladeMesh.rotation.x = Math.PI; // Inverte para anatomia do gume
+    bladeMesh.castShadow = true;
+    katanaGrup.add(bladeMesh);
+
+    // Fio da lâmina com luz de energia curvada
+    const filoMat = new THREE.MeshBasicMaterial({ color: estiloEscolhido.cor });
+    const filoGeo = new THREE.CylinderGeometry(0.004, 0.008, 1.38, 8);
+    filoGeo.scale(1, 1, 3);
+    const filo = new THREE.Mesh(filoGeo, filoMat);
+    filo.position.set(0, 0.7, 0.035);
+    katanaGrup.add(filo);
+
+    // Tsuba Arredondada Oval (Guarda da Espada)
+    const tsubaMat = new THREE.MeshStandardMaterial({ color: 0xe5c158, metalness: 0.9, roughness: 0.25 });
+    const tsubaGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.018, 32);
+    tsubaGeo.scale(1, 1, 0.75); // Formato oval fluído
+    const tsuba = new THREE.Mesh(tsubaGeo, tsubaMat);
+    katanaGrup.add(tsuba);
+
+    // Cabo Ergonômico Cilíndrico Macio
+    const caboMat = new THREE.MeshStandardMaterial({ color: 0x1e1212, roughness: 0.85 });
+    const cabo = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.022, 0.36, 16), caboMat);
+    cabo.position.y = -0.18;
+    katanaGrup.add(cabo);
+
+    luzKatana = new THREE.PointLight(estiloEscolhido.aura, 1.2, 6);
+    luzKatana.position.set(0, 0.6, 0);
+    katanaGrup.add(luzKatana);
+
+    katanaGrup.position.set(katanaPosPadrao.x, katanaPosPadrao.y, katanaPosPadrao.z);
+    katanaGrup.rotation.set(katanaRotPadrao.x, katanaRotPadrao.y, katanaRotPadrao.z);
+    
+    camera.add(katanaGrup);
+    cena.add(camera);
+}
+
+// MODELAGEM ANATÔMICA SUAVE: Substitui completamente os blocos por malhas elípticas e cilíndricas macias
+function montarEstruturaOniOrganica(texPele) {
+    const grup = new THREE.Group();
+    const matMundo = new THREE.MeshStandardMaterial({ map: texPele, roughness: 0.65, metalness: 0.1 });
+
+    // Cabeça Esférica Anatômica
+    const cabeca = new THREE.Mesh(new THREE.SphereGeometry(0.42, 24, 24), matMundo);
+    cabeca.position.y = 2.1;
+    cabeca.scale.set(1, 1.1, 1); // Levemente alongada
+    cabeca.castShadow = true; grup.add(cabeca);
+
+    // Tronco Cilíndrico Suave (Peito/Abdômen)
+    const peito = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.35, 1.2, 20), matMundo);
+    peito.position.y = 1.3;
+    peito.scale.set(1.1, 1, 0.7); // Torna o peito achatado/anatômico realisticamente
+    peito.castShadow = true; grup.add(peito);
+
+    // Membros em Cápsulas Suaves (Braços e Pernas Arredondados)
+    const pernaGeo = new THREE.CapsuleGeometry(0.16, 0.7, 8, 16);
+    const bracoGeo = new THREE.CapsuleGeometry(0.13, 0.7, 8, 16);
+
+    const pE = new THREE.Mesh(pernaGeo, matMundo); pE.position.set(0.22, 0.45, 0); pE.castShadow = true; grup.add(pE);
+    const pD = new THREE.Mesh(pernaGeo, matMundo); pD.position.set(-0.22, 0.45, 0); pD.castShadow = true; grup.add(pD);
+    
+    const bE = new THREE.Mesh(bracoGeo, matMundo); bE.position.set(0.55, 1.3, 0); bE.castShadow = true; grup.add(bE);
+    const bD = new THREE.Mesh(bracoGeo, matMundo); bD.position.set(-0.55, 1.3, 0); bD.castShadow = true; grup.add(bD);
+
+    return { total: grup, pE, pD, bE, bD };
+}
+
+function invocarInimigo(tipo, posManual = null) {
+    let dados;
+    if (tipo === 'normal') {
+        dados = montarEstruturaOniOrganica(bancoTextTextures = bancoTexturas.oniNormal);
+        dados.total.userData = { tipo: 'normal', vida: 100, vel: 0.13, cadencia: 200, recarga: 0, hitbox: 1.8, velY: 0, knockVel: new THREE.Vector3() };
+    } else if (tipo === 'daki') {
+        dados = montarEstruturaOniOrganica(bancoTexturas.dakiTex);
+        dados.total.scale.set(1.1, 1.1, 1.1);
+        dados.total.userData = { tipo: 'daki', vida: 650, vel: 0.17, cadencia: 60, recarga: 0, hitbox: 2.1, velY: 0, knockVel: new THREE.Vector3() };
+        document.getElementById("phase-display").innerText = "Fase 2: Cortar o pescoço de Daki!";
+    } else if (tipo === 'gyutaro') {
+        dados = montarEstruturaOniOrganica(bancoTexturas.gyutaroTex);
+        dados.total.scale.set(1.2, 1.2, 1.2);
+        dados.total.userData = { tipo: 'gyutaro', vida: 850, vel: 0.21, cadencia: 45, recarga: 0, hitbox: 2.4, velY: 0, knockVel: new THREE.Vector3() };
+    }
+
+    if(posManual) {
+        dados.total.position.copy(posManual);
+    } else {
+        let ang = Math.random() * Math.PI * 2; let dst = 35 + Math.random() * 45;
+        dados.total.position.set(Math.cos(ang)*dst, 0, Math.sin(ang)*dst);
+    }
+    dados.total.userData.membros = dados;
+    
+    cena.add(dados.total); onis.push(dados.total);
+}
+
+function gerenciarInputTeclado(e) {
+    if (playerHP <= 0) return;
+    let k = e.key.toLowerCase();
+    if (k in movimento) { movimento[k] = true; }
+    if (k === 'control') movimento.control = true;
+    if (e.code === 'Space') movimento.space = true;
+    
+    let extrairNumero = e.code.replace('Digit', '').replace('Numpad', '');
+    if (extrairNumero >= '1' && extrairNumero <= '9' && extrairNumero.length === 1) {
+        executarAtaqueForma(parseInt(extrairNumero));
+    }
+
+    if (e.key === 'Shift') {
+        const dirAtras = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), olhar.y);
+        camera.position.addScaledVector(dirAtras, 7.5);
+        gerarParticulasCurvasExplosivas(camera.position, 0xffffff, 12, 'esquiva');
+    }
+}
+
+function gerenciarKeyUp(e) {
+    let k = e.key.toLowerCase();
+    if (k in movimento) movimento[k] = false;
+    if (k === 'control') movimento.control = false;
+    if (e.code === 'Space') movimento.space = false;
+}
+
+function rotacionarOlharMouse(e) {
+    if (document.pointerLockElement === renderizador.domElement && playerHP > 0) {
+        olhar.y -= e.movementX * 0.0022;
+        olhar.x -= e.movementY * 0.0022;
+        olhar.x = Math.max(-Math.PI/2.5, Math.min(Math.PI/2.5, olhar.x));
+    }
+}
+
+function curarJogador(qtd) {
+    playerHP = Math.min(maxHP, playerHP + qtd);
+    document.getElementById("health-bar").style.width = playerHP + "%";
+    document.getElementById("health-bar").style.background = "#2e7d32";
+    setTimeout(() => { document.getElementById("health-bar").style.background = "#d32f2f"; }, 250);
+    document.getElementById("health-text").innerText = `HP: ${playerHP} / ${maxHP}`;
+}
+
+function executarComboAtaqueNormal() {
+    if (emAtaque) return;
+    emAtaque = true; tempoAnimacao = 0; tipoAtaqueAtual = 0;
+    
+    indiceAnimacaoBase = (indiceAnimacaoBase % 8) + 1;
+    document.getElementById("combo-display").innerText = "Ataque Base Rápido: Golpe " + indiceAnimacaoBase;
+    
+    let multDano = emFuria ? 2.0 : 1.0;
+    processarDanoColisao(48 * multDano, 8.5, 0.22); 
+}
+
+function executarAtaqueForma(formaIndice) {
+    if (emAtaque) return;
+    emAtaque = true; tempoAnimacao = 0; tipoAtaqueAtual = formaIndice;
+
+    let multDano = emFuria ? 2.0 : 1.0;
+    let alcance = 11.0 + (formaIndice * 1.6); 
+    let dano = (65 + (formaIndice * 26)) * multDano; 
+    let anguloHitbox = 0.52 - (formaIndice * 0.04);
+
+    const fv = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), olhar.y);
+    impulsoAtaque.copy(fv).multiplyScalar(formaIndice * 0.45); 
+    
+    let nomeForma = FORMAS_NOMES[classeChave][formaIndice - 1];
+    document.getElementById("combo-display").innerText = "Ativando " + nomeForma;
+    
+    luzKatana.intensity = 6;
+    setTimeout(() => { luzKatana.intensity = 1.2; }, 450);
+
+    let origin = camera.position.clone().addScaledVector(fv, 2.8);
+    gerarParticulasCurvasExplosivas(origin, estiloEscolhido.cor, 25 + (formaIndice * 7), formaIndice);
+    
+    processarDanoColisao(dano, alcance, anguloHitbox);
+}
+
+function processarDanoColisao(dano, alcanceMax, anguloNecessario) {
+    const dirCamera = new THREE.Vector3(); camera.getWorldDirection(dirCamera);
+    let knockHorizontal = new THREE.Vector3(dirCamera.x, 0, dirCamera.z).normalize();
+
+    for (let i = onis.length - 1; i >= 0; i--) {
+        let o = onis[i];
+        let vetorAteOni = new THREE.Vector3().subVectors(o.position, camera.position);
+        let dist = vetorAteOni.length();
+        vetorAteOni.normalize();
+        
+        if (dist < alcanceMax && dirCamera.dot(vetorAteOni) > anguloNecessario) {
+            o.userData.vida -= dano;
+            o.userData.knockVel.copy(knockHorizontal).multiplyScalar(0.65); 
+            o.userData.velY = 0.28; 
+
+            gerarParticulasCurvasExplosivas(o.position.clone().add(new THREE.Vector3(0,1.2,0)), 0xffffff, 8, 'hit');
+
+            if (o.userData.vida <= 0) {
+                gerarParticulasCurvasExplosivas(o.position, 0x610000, 35, 'morte');
+                let tipoMorto = o.userData.tipo; let posicaoMorte = o.position.clone();
+
+                cena.remove(o); onis.splice(i, 1); score++;
+                document.getElementById("score").innerText = score;
+                curarJogador(22);
+                
+                if (tipoMorto === 'daki' && faseAtual === 2) {
+                    faseAtual = 3;
+                    document.getElementById("phase-display").innerText = "Fase Final: Luas Gêmeas - Daki & Gyutaro!";
+                    gerarParticulasCurvasExplosivas(posicaoMorte, 0xd81b60, 60, 5);
+                    invocarInimigo('daki', posicaoMorte.clone().add(new THREE.Vector3(3, 0, 0)));
+                    invocarInimigo('gyutaro', posicaoMorte.clone().add(new THREE.Vector3(-3, 0, 0)));
+                } else {
+                    avaliarProgressaoFasesDoJogo();
+                }
+            }
+        }
+    }
+}
+
+function avaliarProgressaoFasesDoJogo() {
+    if (faseAtual === 1 && score >= 8) {
+        faseAtual = 2;
+        limparTodosOsElementosDoMapa();
+        invocarInimigo('daki');
+    } else if (faseAtual === 3 && onis.length === 0) {
+        faseAtual = 4;
+        document.getElementById("phase-display").innerText = "VITÓRIA ABSOLUTA! O DISTRITO ESTÁ SALVO!";
+        document.getElementById("phase-display").style.color = "#00ff66";
+    }
+}
+
+function limparTodosOsElementosDoMapa() {
+    onis.forEach(o => cena.remove(o)); onis = [];
+    projeteis.forEach(p => cena.remove(p.mesh)); projeteis = [];
+}
+
+// Projéteis arredondados orgânicos (Esferas e Elipsoides contínuos)
+function dispararProjetilInimigo(origem, dir, tipo) {
+    let geo, mat, vel;
+    if (tipo === 'bolha') { 
+        geo = new THREE.SphereGeometry(0.35, 16, 16); mat = new THREE.MeshBasicMaterial({ color: 0xb71c1c }); vel = 0.58; 
+    } else if (tipo === 'faixa') { 
+        geo = new THREE.CylinderGeometry(0.4, 0.4, 3.5, 12); geo.scale(1, 0.04, 1); mat = new THREE.MeshBasicMaterial({ color: 0xe91e63 }); vel = 0.68; 
+    } else if (tipo === 'lamina') { 
+        geo = new THREE.SphereGeometry(0.6, 16, 8); geo.scale(2, 0.05, 0.5); mat = new THREE.MeshBasicMaterial({ color: 0x33691e }); vel = 0.78; 
+    }
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.copy(origem).y += 1.2; mesh.lookAt(camera.position);
+    cena.add(mesh); projeteis.push({ mesh, dir: dir.normalize(), vel, tipo });
+}
+
+// ENERGIA FLUIDA NÃO QUADRADA: Partículas geradas a partir de microesferas de alta densidade visual
+function gerarParticulasCurvasExplosivas(pos, color, qtd, tipoHab) {
+    for (let i = 0; i < qtd; i++) {
+        const mat = new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.9 });
+        // Uso de Esferas ao invés de Caixas (*BoxGeometry) para dar o aspecto de energia real e redonda
+        const p = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), mat);
+        p.position.copy(pos);
+        
+        let vx = (Math.random()-0.5)*0.45; let vy = (Math.random()-0.5)*0.45; let vz = (Math.random()-0.5)*0.45;
+        
+        // Padrões dinâmicos radiais e espirais fluidos
+        if (tipoHab === 1) { vx *= 0.15; vy *= 0.15; vz *= 5.5; } 
+        else if (tipoHab === 2) { vy *= 6.5; vx *= 0.3; } 
+        else if (tipoHab === 3) { vx = Math.sin(i)*1.8; vz = Math.cos(i)*1.8; vy = 0.1; } 
+        else if (tipoHab === 4) { vx = Math.cos(i)*2.5; vy = Math.sin(i)*2.5; vz *= 0.2; } 
+        else if (tipoHab === 5) { vx *= 4.5; vy *= 4.5; vz *= 4.5; } 
+        else if (tipoHab === 6) { vy = 2.4; vx = Math.sin(i)*1.2; vz = Math.cos(i)*1.2; } 
+        else if (tipoHab === 7) { vz = (camera.getWorldDirection(new THREE.Vector3()).z)*4.5; vx = Math.sin(i)*2; } 
+        else if (tipoHab === 8) { vy = -2.5; vx *= 3.5; vz *= 3.5; } 
+        else if (tipoHab === 9) { vx = Math.sin(i*2)*4; vy = (Math.random()-0.5)*5; vz = Math.cos(i*2)*4; } 
+        
+        p.userData = { vel: new THREE.Vector3(vx, vy, vz), vida: 1.0 };
+        cena.add(p); particulas.push(p);
+    }
+}
+
+function aplicarDanoAoJogador(qtd) {
+    if (playerHP <= 0) return;
+    playerHP = Math.max(0, playerHP - qtd);
+    document.getElementById("health-bar").style.width = playerHP + "%";
+    document.getElementById("health-text").innerText = `HP: ${playerHP} / ${maxHP}`;
+    
+    const fv = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), olhar.y);
+    camera.position.addScaledVector(fv, 2.8); 
+    camera.position.y += 0.4; 
+    velocidadPulo = 0; pulando = true; 
+
+    document.body.style.boxShadow = "inset 0 0 120px rgba(255,0,0,0.85)";
+    setTimeout(() => { document.body.style.boxShadow = "none"; }, 200);
+
+    if (playerHP <= 0) {
+        document.getElementById("death-screen").style.display = "flex";
+        document.exitPointerLock();
+    }
+}
+
+function reiniciarJogoTotal() {
+    document.getElementById("death-screen").style.display = "none";
+    document.getElementById("rage-overlay").style.display = "none";
+    limparTodosOsElementosDoMapa();
+    
+    playerHP = maxHP; score = 0; faseAtual = 1; pulando = false; velocidadPulo = 0; indiceAnimacaoBase = 0;
+    emFuria = false;
+    
+    document.getElementById("health-bar").style.width = "100%";
+    document.getElementById("health-text").innerText = `HP: 100 / 100`;
+    document.getElementById("score").innerText = "0";
+    document.getElementById("phase-display").innerText = "Fase 1: Elimine 8 Onis";
+    document.getElementById("phase-display").style.color = "#ff3333";
+    
+    camera.position.set(0, 2, 0); olhar = { x: 0, y: 0 };
+    for(let i=0; i<8; i++) invocarInimigo('normal');
+    renderizador.domElement.requestPointerLock();
+}
+
+function tick() {
+    requestAnimationFrame(tick);
+    if (playerHP <= 0) return; 
+
+    // MARCA DO CAÇADOR ATIVADA: Quando o caçador está no limite (10 HP ou menos)
+    if (playerHP <= 10 && playerHP > 0) {
+        emFuria = true;
+        document.getElementById("rage-overlay").style.display = "block";
+        if (Date.now() - ultimoRegen > 1000) {
+            curarJogador(3); 
+            ultimoRegen = Date.now();
+        }
+    } else {
+        emFuria = false;
+        document.getElementById("rage-overlay").style.display = "none";
+    }
+
+    let aceleracaoAnim = emFuria ? 0.38 : 0.28; 
+    tempoAnimacao += aceleracaoAnim;
+
+    camera.rotation.set(olhar.x, olhar.y, 0, 'YXZ');
+    const fv = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), olhar.y);
+    const lv = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), olhar.y);
+    
+    let moveDir = new THREE.Vector3();
+    if (movimento.w) moveDir.add(fv);
+    if (movimento.s) moveDir.addScaledVector(fv, -1);
+    if (movimento.a) moveDir.addScaledVector(lv, -1);
+    if (movimento.d) moveDir.add(lv);
+    
+    if (movimento.control) moveDir.addScaledVector(fv, 1.3); 
+
+    if (impulsoAtaque.lengthSq() > 0.01) {
+        camera.position.add(impulsoAtaque);
+        impulsoAtaque.multiplyScalar(0.83); 
+    }
+
+    if (moveDir.lengthSq() > 0) {
+        let velAndar = emFuria ? 0.30 : 0.19; 
+        moveDir.normalize().multiplyScalar(velAndar);
+        camera.position.add(moveDir);
+        camera.position.x = Math.max(-750, Math.min(750, camera.position.x));
+        camera.position.z = Math.max(-750, Math.min(750, camera.position.z));
+    }
+
+    if (movimento.space && !pulando) { pulando = true; velocidadPulo = 0.28; }
+
+    camera.position.y += velocidadPulo;
+    if (pulando) {
+        velocidadPulo -= 0.012; 
+        if (camera.position.y <= 2.0) { camera.position.y = 2.0; pulando = false; velocidadPulo = 0; }
+    } else { camera.position.y = 2.0; }
+
+    // DEFESA HORIZONTAL: A Lâmina se posiciona deitada e rotaciona como hélice perfeitamente plana
+    if (emDefesa) {
+        katanaGrup.position.set(0, -0.15, -0.5);
+        katanaGrup.rotation.set(-Math.PI/2, tempoAnimacao * 9, 0); 
+    } else if (emAtaque) {
+        let p = tempoAnimacao / Math.PI; 
+        if (tipoAtaqueAtual === 0) { 
+            if (indiceAnimacaoBase === 1 || indiceAnimacaoBase === 5) { 
+                katanaGrup.position.set(katanaPosPadrao.x - Math.sin(p*Math.PI)*0.35, katanaPosPadrao.y + Math.cos(p*Math.PI)*0.4, katanaPosPadrao.z - Math.sin(p*Math.PI)*0.3);
+                katanaGrup.rotation.set(katanaRotPadrao.x + (p*Math.PI), katanaRotPadrao.y, katanaRotPadrao.z);
+            } else if (indiceAnimacaoBase === 2 || indiceAnimacaoBase === 6) { 
+                katanaGrup.position.set(katanaPosPadrao.x, katanaPosPadrao.y, katanaPosPadrao.z);
+                katanaGrup.rotation.set(katanaRotPadrao.x, katanaRotPadrao.y + (p*Math.PI*2), katanaRotPadrao.z);
+            } else if (indiceAnimacaoBase === 3 || indiceAnimacaoBase === 7) { 
+                katanaGrup.position.set(katanaPosPadrao.x, katanaPosPadrao.y, katanaPosPadrao.z);
+                katanaGrup.rotation.set(katanaRotPadrao.x, katanaRotPadrao.y - (p*Math.PI*2), katanaRotPadrao.z);
+            } else if (indiceAnimacaoBase === 4) { 
+                katanaGrup.position.set(0, katanaPosPadrao.y, -0.4 - (Math.sin(p*Math.PI)*1.6));
+                katanaGrup.rotation.set(-Math.PI/2, 0, 0);
+            } else if (indiceAnimacaoBase === 8) { 
+                katanaGrup.position.set(0, -0.2, -0.5);
+                katanaGrup.rotation.set(-Math.PI/2, 0, p * 4 * Math.PI);
+            }
+        } else { 
+            katanaGrup.position.set(0, -0.1 + Math.cos(tempoAnimacao * 1.5) * 0.25, -0.45 - Math.sin(p * Math.PI) * 0.45);
+            katanaGrup.rotation.set(-Math.PI/3 + (p * Math.PI), Math.sin(tempoAnimacao * 2), tempoAnimacao * 2.5);
+        }
+        if (tempoAnimacao > Math.PI) emAtaque = false;
+    } else {
+        let bal = Math.sin(tempoAnimacao * 0.35) * 0.015;
+        katanaGrup.position.set(katanaPosPadrao.x, katanaPosPadrao.y + bal, katanaPosPadrao.z);
+        katanaGrup.rotation.set(katanaRotPadrao.x, katanaRotPadrao.y, katanaRotPadrao.z);
+    }
+
+    let oniSlowMulti = emFuria ? 0.35 : 1.0; 
+    
+    onis.forEach(o => {
+        o.userData.velY -= 0.012; o.position.y += o.userData.velY;
+        if(o.position.y <= 0) { o.position.y = 0; o.userData.velY = 0; }
+
+        o.position.add(o.userData.knockVel); o.userData.knockVel.multiplyScalar(0.84); 
+
+        let dV = new THREE.Vector3().subVectors(camera.position, o.position); dV.y = 0;
+        let dist = dV.length(); dV.normalize();
+        o.lookAt(camera.position.x, o.position.y, camera.position.z);
+
+        if (dist > o.userData.hitbox) {
+            if(o.position.y === 0) {
+                o.position.addScaledVector(dV, o.userData.vel * oniSlowMulti);
+                // Animação mecânica de caminhada suave nas pernas esféricas
+                let s = Math.sin(tempoAnimacao * 2.6);
+                o.userData.membros.pE.position.z = s * 0.22; o.userData.membros.pD.position.z = -s * 0.22;
+                o.userData.membros.bE.rotation.x = -s * 0.4; o.userData.membros.bD.rotation.x = s * 0.4;
+            }
+        }
+
+        o.userData.recarga += (1 * oniSlowMulti);
+        if (o.userData.recarga > o.userData.cadencia && dist < 45) {
+            o.userData.recarga = 0;
+            if (o.userData.tipo === 'normal') dispararProjetilInimigo(o.position, dV, 'bolha');
+            if (o.userData.tipo === 'daki') dispararProjetilInimigo(o.position, dV, 'faixa');
+            if (o.userData.tipo === 'gyutaro') dispararProjetilInimigo(o.position, dV, 'lamina');
+        }
+    });
+
+    for (let i = projeteis.length - 1; i >= 0; i--) {
+        let pj = projeteis[i]; pj.mesh.position.addScaledVector(pj.dir, pj.vel * oniSlowMulti);
+        
+        let dHor = new THREE.Vector2(pj.mesh.position.x, pj.mesh.position.z).distanceTo(new THREE.Vector2(camera.position.x, camera.position.z));
+        let dVer = Math.abs(pj.mesh.position.y - camera.position.y);
+
+        if (dHor < 1.7 && dVer < 2.0) { 
+            cena.remove(pj.mesh); projeteis.splice(i, 1);
+            if (emDefesa) {
+                // APENAS solta faíscas circulares douradas se interceptado no escudo horizontal
+                gerarParticulasCurvasExplosivas(pj.mesh.position, 0xffd700, 25, 3); 
+            } else {
+                let dmg = pj.tipo === 'bolha' ? 12 : pj.tipo === 'faixa' ? 24 : 38;
+                aplicarDanoAoJogador(dmg);
+            }
+        } else if (pj.mesh.position.length() > 280) {
+            cena.remove(pj.mesh); projeteis.splice(i, 1);
+        }
+    }
+
+    for (let i = particulas.length - 1; i >= 0; i--) {
+        let pt = particulas[i]; pt.position.add(pt.userData.vel); pt.userData.vida -= 0.048; 
+        pt.scale.setScalar(pt.userData.vida); 
+        if (pt.userData.vida <= 0) { cena.remove(pt); particulas.splice(i, 1); }
+    }
+
+    renderizador.render(cena, camera);
+}
+
+document.body.addEventListener('click', () => {
+    if(document.pointerLockElement !== renderizador.domElement && document.getElementById("selection-screen").style.display === "none" && playerHP > 0) {
+        renderizador.domElement.requestPointerLock();
+    }
+});
+
+window.addEventListener('resize', () => {
+    if(camera && renderizador) {
+        camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+        renderizador.setSize(window.innerWidth, window.innerHeight);
+    }
+});
+</script>
+</body>
+</html>
